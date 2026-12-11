@@ -24,9 +24,11 @@ RUN python3 asap_patch.py librist-v0.2.11/src/rist-common.c
 RUN cd librist-v0.2.11 \
  && meson setup build --prefix=/usr/local -Duse_mbedtls=false -Dtest=false \
  && ninja -C build \
- && ninja -C build install
+ && ninja -C build install \
+ && install -Dm644 COPYING /usr/local/share/doc/librist/COPYING
 
 FROM debian:trixie-slim
 COPY --from=build /usr/local /usr/local
+COPY LICENSE /usr/local/share/doc/difi-rtp-proxy/LICENSE
 RUN ldconfig
 WORKDIR /app

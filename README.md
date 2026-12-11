@@ -67,3 +67,9 @@ RIST uses the data port and data port + 1 for control, so both 5500/udp and 5501
 - **`RIST_ASAP=1`** (receiver container) enables the low-latency patch: in-order packets are forwarded immediately instead of waiting out the buffer, which reduces the median end-to-end latency to roughly the path delay while keeping full retransmission protection. Unset it to get stock libRIST timing.
 - **High sample rates need large socket buffers**: the kernel caps UDP socket buffers at `net.core.rmem_max` / `wmem_max`. For tens of Mbit/s over paths with delay, raise the caps on both hosts: `sysctl -w net.core.rmem_max=134217728 net.core.wmem_max=134217728`.
 - **Firewalls**: only the sender → receiver direction needs to be reachable; NACKs travel back on the same flow, so a stateful firewall on the sender side is sufficient (data must flow *out* of the restricted site). Note that libRIST opens its sockets at startup — if the receiver fails with socket errors in a restrictive rootless-container environment, try `--network host` or a privileged container.
+
+## License
+
+This project is licensed under the [BSD 2-Clause License](LICENSE); a copy is installed in the image at `/usr/local/share/doc/difi-rtp-proxy/LICENSE`.
+
+The container image builds and contains [libRIST](https://code.videolan.org/rist/librist), which is © VideoLAN and librist authors and also licensed under BSD-2-Clause; its license text is installed in the image at `/usr/local/share/doc/librist/COPYING`.

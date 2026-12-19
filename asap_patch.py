@@ -100,11 +100,36 @@ OUTPUT_GUARD = '''if (b->type == RIST_PAYLOAD_TYPE_DATA_RAW) {
 \t\t\t\tnow = timestampNTP_u64();'''
 
 
+# The NACK loop (receiver_nack_output) only treats a missing seq as recovered
+# while the packet still sits in receiver_queue[idx]. In ASAP mode the output
+# thread delivers a retransmission (and frees its slot) almost immediately, so
+# the loop never sees it, keeps NACKing until max_retries and the sender
+# resends every recovered packet ~max_retries times (all but the first copy
+# end up as dropped_late). Treat any seq at or behind last_seq_output as done:
+# it was either delivered or given up on by the output thread, and NACKing it
+# again can only produce a stale duplicate.
+NACK_ANCHOR = '\t\t} else if (f->receiver_queue[idx]) {'
+
+NACK_GUARD = '''\t\t} else if (rist_asap_enabled() && (f->short_seq
+\t\t\t\t? (int16_t)((uint16_t)mb->seq - (uint16_t)f->last_seq_output) <= 0
+\t\t\t\t: (int32_t)(mb->seq - f->last_seq_output) <= 0)) {
+\t\t\t/* ASAP: already delivered (or skipped) by the output thread */
+\t\t\tremove_from_queue_reason = 11;
+\t\t\tif (mb->nack_count > 0) {
+\t\t\t\tpthread_mutex_lock(&ctx->common.stats_lock);
+\t\t\t\tf->stats_instant.recovered++;
+\t\t\t\tf->stats_instant.recovered_sum += mb->nack_count;
+\t\t\t\tpthread_mutex_unlock(&ctx->common.stats_lock);
+\t\t\t}
+'''
+
+
 def main() -> None:
     path = sys.argv[1]
     with open(path) as fh:
         src = fh.read()
-    for anchor in (HELPER_ANCHOR, WAIT_OLD, ENQUEUE_ANCHOR, OUTPUT_ANCHOR):
+    for anchor in (HELPER_ANCHOR, WAIT_OLD, ENQUEUE_ANCHOR, OUTPUT_ANCHOR,
+                   NACK_ANCHOR):
         n = src.count(anchor)
         if n != 1:
             sys.exit(f'anchor found {n} times (expected 1): {anchor[:60]}...')
@@ -112,6 +137,7 @@ def main() -> None:
     src = src.replace(WAIT_OLD, WAIT_NEW)
     src = src.replace(ENQUEUE_ANCHOR, ENQUEUE_GUARD + ENQUEUE_ANCHOR)
     src = src.replace(OUTPUT_ANCHOR, OUTPUT_GUARD)
+    src = src.replace(NACK_ANCHOR, NACK_GUARD + NACK_ANCHOR)
     with open(path, 'w') as fh:
         fh.write(src)
     print(f'ASAP patch applied to {path}')
